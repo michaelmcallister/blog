@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{demo}} · code.sknk.ws</title>
+<style>body { margin: 0; }</style>
+<body>
+<noscript>Enable JavaScript to run this demo.</noscript>
+<script src="/wasm_exec.js"></script>
+<script>
+  async function start() {
+    const go = new Go();
+    const response = await fetch("/{{demo}}/wasm");
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const result = WebAssembly.instantiateStreaming
+      ? await WebAssembly.instantiateStreaming(response, go.importObject)
+      : await WebAssembly.instantiate(await response.arrayBuffer(), go.importObject);
+    await go.run(result.instance);
+  }
+
+  start().catch(error => {
+    console.error(error);
+    document.body.textContent = "Could not load {{demo}}. Please reload to try again.";
+  });
+</script>
+</body>
+</html>

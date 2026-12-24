@@ -1,0 +1,14 @@
+{
+  "name": "sknk-code",
+  "private": true,
+  "scripts": {
+    "build": "python3 build.py",
+    "dev": "wrangler dev --local --port 8787 --ip 127.0.0.1 --show-interactive-dev-session=false",
+    "test": "playwright test",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "wrangler": "4.176.2"
+  }
+}

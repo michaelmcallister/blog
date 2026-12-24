@@ -1,0 +1,78 @@
+name: Code demos
+
+on:
+  pull_request:
+    paths:
+      - 'workers/code/**'
+      - '.github/workflows/code-demos.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'workers/code/**'
+      - '!workers/code/**/*.md'
+      - '.github/workflows/code-demos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  validate:
+    name: Worker demos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: workers/code
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npx --no-install playwright install --with-deps --only-shell chromium
+      - run: npm test
+      - run: npm run deploy -- --dry-run
+
+  deploy:
+    needs: validate
+    if: github.repository == 'michaelmcallister/blog' && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    environment: code-demos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: deploy-code-demos
+    defaults:
+      run:
+        working-directory: workers/code
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Deploy static assets
+        env:
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/deployment.jsonl
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing Cloudflare account ID}"
+          : "${CLOUDFLARE_API_TOKEN:?Missing CLOUDFLARE_WORKERS_API_TOKEN}"
+          npm run deploy
+      - name: Check the published Worker
+        run: |
+          DEMO_BASE_URL=$(jq -er 'select(.type == "deploy" and .worker_name == "sknk-code")
+            | .targets[] | select(test("^https://sknk-code[.][a-z0-9-]+[.]workers[.]dev$"))' "$RUNNER_TEMP/deployment.jsonl")
+          DEMO_BASE_URL="$DEMO_BASE_URL" npm test -- --retries=2
+      - name: Check the production hostname
+        run: DEMO_BASE_URL=https://code.sknk.ws npm test -- --retries=2
